@@ -49,6 +49,7 @@
        border:2px solid #fff;box-shadow:0 0 0 1px var(--accent-2);flex:0 0 auto;}
   .ch-dot{display:block;width:12px;height:12px;border-radius:50%;background:var(--accent-2);
        border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45);}
+  .okolia-line{width:16px;height:0;border-top:2px dashed #7b1f2b;flex:0 0 auto;opacity:.75;}
   .count{margin-left:auto;font-weight:600;color:var(--accent);}
   .credit{position:absolute;z-index:1000;bottom:6px;left:8px;font-size:10.5px;color:#5a626b;
           background:rgba(255,255,255,.7);padding:1px 6px;border-radius:5px;}
@@ -69,7 +70,8 @@
   <p class="sub">Интерактивна карта · граници и обекти</p>
   <div class="legend">
     <div class="row"><span class="dot"></span> Манастири <span class="count" id="monCount">0</span></div>
-    <div class="row"><span class="dot-ch"></span> Църкви <span class="count" id="churchCount">0</span></div>
+    <div class="row"><span class="dot-ch"></span> Храмове <span class="count" id="churchCount">0</span></div>
+    <div class="row"><span class="okolia-line"></span> Духовни околии</div>
     <div class="row"><span class="swatch" style="background:rgba(123,31,43,.12);border:2px solid #7b1f2b"></span> Територия на епархията</div>
   </div>
 </div>
@@ -110,9 +112,30 @@ function buildMask(fc){
   return L.polygon([outer,...holes],{stroke:false,fillColor:'#10151b',fillOpacity:0.55,interactive:false});
 }
 buildMask(window.EPARHIYA).addTo(map);
+
+/* Духовни околии — тънки прекъснати линии */
+L.geoJSON(window.OKOLII, {
+  style:{ color:'#7b1f2b', weight:1.2, dashArray:'4 3', opacity:0.6, fill:false, interactive:false }
+}).addTo(map);
 epLayer.bringToFront();
 
-/* Манастири */
+const esc = (s)=>(s==null?'':String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+/* Попъп по спецификация: име · населено място · околия · епархия · адрес */
+function objectPopup(p){
+  const icon = p.type==='манастир' ? '🛕' : '⛪';
+  return '<div class="pop-title">'+icon+' '+esc(p.name)+'</div>'
+    + (p.selo ? '<div class="pop-meta">'+esc(p.selo)+'</div>' : '')
+    + (p.okolia ? '<div class="pop-meta">'+esc(p.okolia)+' духовна околия</div>' : '')
+    + (p.eparhiya ? '<div class="pop-meta">'+esc(p.eparhiya)+'</div>' : '')
+    + (p.adres ? '<div class="pop-meta"><b>Адрес:</b> '+esc(p.adres)+'</div>' : '');
+}
+
+/* Храмове/параклиси — клъстерирани */
+const churchIcon = L.divIcon({ className:'', html:'<span class="ch-dot"></span>', iconSize:[14,14], iconAnchor:[7,7], popupAnchor:[0,-8] });
+const churchCluster = L.markerClusterGroup({ maxClusterRadius:45, showCoverageOnHover:false, spiderfyOnMaxZoom:true, chunkedLoading:true });
+
+/* Манастири — отделни маркери, винаги отгоре */
 const monIcon = L.divIcon({
   className:'', html:'<svg class="mon-marker" width="26" height="26" viewBox="0 0 24 24">'
     +'<circle cx="12" cy="12" r="9" fill="#7b1f2b" stroke="#fff" stroke-width="2"/>'
@@ -120,38 +143,26 @@ const monIcon = L.divIcon({
     +'fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg>',
   iconSize:[26,26], iconAnchor:[13,13], popupAnchor:[0,-12]
 });
-const monLayer = L.geoJSON(window.MONASTERIES,{
-  pointToLayer:(f,latlng)=>L.marker(latlng,{icon:monIcon, pane:'monPane', zIndexOffset:1000}),
-  onEachFeature:(f,layer)=>{
-    const p=f.properties;
-    layer.bindPopup(
-      '<div class="pop-title">⛪ '+(p.Name||'—')+' манастир</div>'
-      +'<div class="pop-meta"><b>Епархия:</b> Сливенска</div>'
-      ,{maxWidth:260});
-    layer.bindTooltip(p.Name,{direction:'top',offset:[0,-10]});
-  }
-}).addTo(map);
-document.getElementById('monCount').textContent = window.MONASTERIES.features.length;
 
-/* Църкви (348) — клъстерирани за четимост */
-const esc = (s)=>(s==null?'':String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-const churchIcon = L.divIcon({ className:'', html:'<span class="ch-dot"></span>', iconSize:[14,14], iconAnchor:[7,7], popupAnchor:[0,-8] });
-const churchCluster = L.markerClusterGroup({ maxClusterRadius:45, showCoverageOnHover:false, spiderfyOnMaxZoom:true, chunkedLoading:true });
-L.geoJSON(window.CHURCHES, {
-  pointToLayer:(f,ll)=>L.marker(ll,{icon:churchIcon}),
-  onEachFeature:(f,layer)=>{
-    const p=f.properties;
-    layer.bindPopup(
-      '<div class="pop-title">⛪ '+esc(p.selo)+'</div>'
-      +(p.adres ? '<div class="pop-meta"><b>Адрес:</b> '+esc(p.adres)+'</div>' : '')
-      +(p.namestnichestvo ? '<div class="pop-meta"><b>Наместничество:</b> '+esc(p.namestnichestvo)+'</div>' : '')
-      +(p.obshtina ? '<div class="pop-meta"><b>Община:</b> '+esc(p.obshtina)+(p.oblast?', обл. '+esc(p.oblast):'')+'</div>' : '')
-      ,{maxWidth:290});
-    if (p.selo) layer.bindTooltip(p.selo,{direction:'top',offset:[0,-6]});
+let nMon=0, nChurch=0;
+window.OBJECTS.features.forEach(f=>{
+  const p=f.properties, ll=[f.geometry.coordinates[1], f.geometry.coordinates[0]];
+  if(p.type==='манастир'){
+    nMon++;
+    L.marker(ll,{icon:monIcon, pane:'monPane', zIndexOffset:1000})
+      .bindPopup(objectPopup(p),{maxWidth:300})
+      .bindTooltip(p.name,{direction:'top',offset:[0,-12]})
+      .addTo(map);
+  } else {
+    nChurch++;
+    const m=L.marker(ll,{icon:churchIcon}).bindPopup(objectPopup(p),{maxWidth:300});
+    if(p.selo) m.bindTooltip(p.name,{direction:'top',offset:[0,-6]});
+    churchCluster.addLayer(m);
   }
-}).addTo(churchCluster);
+});
 churchCluster.addTo(map);
-document.getElementById('churchCount').textContent = window.CHURCHES.features.length;
+document.getElementById('monCount').textContent = nMon;
+document.getElementById('churchCount').textContent = nChurch;
 
 /* Фокус върху епархията */
 const b = epLayer.getBounds();
