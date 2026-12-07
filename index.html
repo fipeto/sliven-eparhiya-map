@@ -49,7 +49,7 @@
        border:2px solid #fff;box-shadow:0 0 0 1px var(--accent-2);flex:0 0 auto;}
   .ch-dot{display:block;width:12px;height:12px;border-radius:50%;background:var(--accent-2);
        border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45);}
-  .okolia-line{width:16px;height:0;border-top:2px dashed #7b1f2b;flex:0 0 auto;opacity:.75;}
+  .okolia-line{width:18px;height:0;border-top:2.5px dashed #7b1f2b;flex:0 0 auto;opacity:.95;}
   .count{margin-left:auto;font-weight:600;color:var(--accent);}
   .credit{position:absolute;z-index:1000;bottom:6px;left:8px;font-size:10.5px;color:#5a626b;
           background:rgba(255,255,255,.7);padding:1px 6px;border-radius:5px;}
@@ -115,7 +115,7 @@ buildMask(window.EPARHIYA).addTo(map);
 
 /* Духовни околии — тънки прекъснати линии */
 L.geoJSON(window.OKOLII, {
-  style:{ color:'#7b1f2b', weight:1.2, dashArray:'4 3', opacity:0.6, fill:false, interactive:false }
+  style:{ color:'#7b1f2b', weight:2.2, dashArray:'8 5', opacity:0.95, fill:false, interactive:false }
 }).addTo(map);
 epLayer.bringToFront();
 
