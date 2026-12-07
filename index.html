@@ -60,6 +60,13 @@
   .pop-meta{font-size:12.5px;color:#444;margin-top:3px;}
   .pop-meta b{color:var(--ink);}
   .mon-marker{filter:drop-shadow(0 2px 3px rgba(0,0,0,.4));}
+  /* надписи на духовните околии */
+  .okolia-label{
+    text-align:center;white-space:nowrap;font-weight:800;font-size:15.5px;
+    color:#5c1620;letter-spacing:.4px;line-height:1.08;
+    text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 4px #fff,0 0 7px #fff;
+  }
+  .okolia-label .ol-sub{font-weight:600;font-size:10.5px;letter-spacing:.3px;opacity:.85;text-transform:uppercase;}
 </style>
 </head>
 <body>
@@ -118,6 +125,16 @@ L.geoJSON(window.OKOLII, {
   style:{ color:'#7b1f2b', weight:2.2, dashArray:'8 5', opacity:0.95, fill:false, interactive:false }
 }).addTo(map);
 epLayer.bringToFront();
+
+/* Имена на духовните околии — в геометричния център на всяка зона */
+map.createPane('okoliaLabels');
+map.getPane('okoliaLabels').style.zIndex = 640;
+map.getPane('okoliaLabels').style.pointerEvents = 'none';
+window.OKOLIA_LABELS.features.forEach(f=>{
+  const [x,y]=f.geometry.coordinates;
+  const icon=L.divIcon({ className:'okolia-label', html:f.properties.name+'<br><span class="ol-sub">духовна околия</span>', iconSize:[140,0], iconAnchor:[70,12] });
+  L.marker([y,x],{icon, pane:'okoliaLabels', interactive:false, keyboard:false}).addTo(map);
+});
 
 const esc = (s)=>(s==null?'':String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 

@@ -107,17 +107,52 @@ for (const r of xrows) {
 }
 const objects = { type: "FeatureCollection", features };
 
+// ---------- deanery label anchors (geometric centre of each zone) ----------
+// Zones aren't stored as polygons (okolii are open divider lines). Reconstruct
+// each deanery's area from temple membership: sample a grid inside the eparchy,
+// assign every cell to the okolia of its nearest temple, then take the area
+// centroid (mean of the uniform grid cells) of each deanery's zone.
+function okoliaLabels() {
+  const epGeom = eparhiya.features[0].geometry;
+  const [minx, miny, maxx, maxy] = bbox(eparhiya);
+  const STEP = 0.006; // ~0.6 km grid
+  const seeds = features.filter((f) => f.properties.okolia)
+    .map((f) => ({ x: f.geometry.coordinates[0], y: f.geometry.coordinates[1], o: f.properties.okolia }));
+  const acc = {}; // okolia -> {sx,sy,n}
+  for (let y = miny; y <= maxy; y += STEP) {
+    for (let x = minx; x <= maxx; x += STEP) {
+      if (!pointInGeom([x, y], epGeom)) continue;
+      let best = null, bd = Infinity;
+      for (const s of seeds) { const dx = s.x - x, dy = s.y - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = s.o; } }
+      (acc[best] = acc[best] || { sx: 0, sy: 0, n: 0 }); acc[best].sx += x; acc[best].sy += y; acc[best].n++;
+    }
+  }
+  return {
+    type: "FeatureCollection",
+    features: Object.entries(acc).map(([name, a]) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [a.sx / a.n, a.sy / a.n] },
+      properties: { name, cells: a.n },
+    })),
+  };
+}
+
 // bbox helper
 function bbox(fc){let a=180,b=90,c=-180,d=-90;const w=cc=>{if(typeof cc[0]==="number"){a=Math.min(a,cc[0]);c=Math.max(c,cc[0]);b=Math.min(b,cc[1]);d=Math.max(d,cc[1]);}else cc.forEach(w);};fc.features.forEach(f=>f.geometry&&w(f.geometry.coordinates));return [a,b,c,d];}
+
+const okoliaLbl = okoliaLabels();
 
 writeFileSync(join(OUT, "eparhiya.geojson"), JSON.stringify(eparhiya));
 writeFileSync(join(OUT, "okolii.geojson"), JSON.stringify(okolii));
 writeFileSync(join(OUT, "objects.geojson"), JSON.stringify(objects));
+writeFileSync(join(OUT, "okolia_labels.geojson"), JSON.stringify(okoliaLbl));
 writeFileSync("D:/Projects/2026_HistoryMap/webapp/data.js",
   "window.EPARHIYA=" + JSON.stringify(eparhiya) + ";\n" +
   "window.OKOLII=" + JSON.stringify(okolii) + ";\n" +
-  "window.OBJECTS=" + JSON.stringify(objects) + ";\n");
+  "window.OBJECTS=" + JSON.stringify(objects) + ";\n" +
+  "window.OKOLIA_LABELS=" + JSON.stringify(okoliaLbl) + ";\n");
 
+console.log("okolia labels:", okoliaLbl.features.map(f=>f.properties.name+"("+f.properties.cells+")").join(", "));
 const monCount = features.filter((f) => f.properties.type === "манастир").length;
 console.log("eparhiya parts:", eparhiya.features.length, "bbox:", bbox(eparhiya).map(n=>n.toFixed(3)).join(","));
 console.log("okolii polygons:", okolii.features.length);
